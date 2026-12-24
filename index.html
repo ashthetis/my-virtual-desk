@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23182624'/%3E%3Crect x='6' y='6' width='11' height='20' rx='2' fill='%23dfe8e2'/%3E%3Crect x='19' y='6' width='7' height='9' rx='2' fill='%23e2563f'/%3E%3Crect x='19' y='17' width='7' height='9' rx='2' fill='%236fae98'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#101a19; --panel:#192725; --raise:#233532; --line:#2f4541;
+  --text:#e3ebe6; --dim:#9db0a9; --work:#cf4430; --rest:#2f7d66; --mark:#8fd0b9;
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#dde5e1; --panel:#f8faf9; --raise:#e8eeeb; --line:#c3d0ca;
+  --text:#172421; --dim:#536660; --work:#cf4430; --rest:#2f7d66; --mark:#1f6b55;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;border-radius:6px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--raise)}
+:focus-visible{outline:2px solid var(--mark);outline-offset:1px}
+input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-width:0}
+input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
+
+/* top bar */
+#bar{display:flex;align-items:center;gap:4px;padding:5px 8px 0;height:39px;flex:none}
+#tabs{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px}
+#tabs button{color:var(--dim)}
+#tabs button[aria-pressed=true]{color:var(--text);background:var(--raise);font-weight:600}
+#tabs input{width:130px;padding:4px 8px}
+.solid{background:var(--text);color:var(--bg);font-weight:600}
+.solid:hover{background:var(--text);opacity:.88}
+.menuwrap{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px;min-width:210px;box-shadow:0 12px 32px #0006}
+.menu button{display:block;width:100%;text-align:left;padding:7px 10px}
+.menu small{display:block;color:var(--dim)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px}
+
+/* stage */
+#stage{position:relative;flex:1;min-height:0;margin:4px}
+.panel{position:absolute;display:flex;flex-direction:column;background:var(--panel);border-radius:10px;overflow:hidden;container-type:inline-size}
+.head>span:nth-child(2){display:flex;flex:none}
+@container(max-width:270px){.head .name{font-size:0}.head .maxbtn{display:none}.ctl button{padding-inline:7px}.timer .ctl .go{padding-inline:12px}}
+@container(max-width:190px){.ctl{flex-wrap:wrap;justify-content:center}}
+.panel.max .maxbtn{display:block!important}
+.panel.max{z-index:30}
+.panel.lift{opacity:.45}
+.head{display:flex;align-items:center;gap:2px;height:32px;flex:none;padding:0 4px 0 11px;cursor:grab;user-select:none;touch-action:none}
+.head .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:13px}
+.head button{padding:3px 7px;font-size:13px;color:var(--dim)}
+.head button:hover{color:var(--text)}
+.body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:auto}
+.split{position:absolute;z-index:10;touch-action:none;border-radius:4px}
+.split.row{cursor:col-resize}.split.col{cursor:row-resize}
+.split:hover,.split.on{background:var(--mark)}
+#drop{position:absolute;z-index:40;background:var(--mark);opacity:.32;border-radius:10px;pointer-events:none;transition:all .1s}
+body.busy iframe{pointer-events:none}
+body.busy{user-select:none}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim)}
+
+/* frames */
+.frame{flex:1;width:100%;min-height:0;border:0;background:#fff}
+.video .frame{background:#000}
+.webview{flex:1;min-height:0;display:flex;flex-direction:column}
+.urlrow{display:flex;gap:5px;padding:0 6px 6px;flex:none}
+.urlrow input{flex:1}
+.ask{margin:auto;padding:18px;width:min(100%,400px);display:grid;gap:9px}
+.ask p{margin:0;color:var(--dim)}
+.ask form{display:flex;gap:6px}
+.ask input{flex:1}
+.err{color:var(--text)!important;font-weight:600}
+.note{padding:6px 11px 8px;font-size:12.5px;color:var(--dim);flex:none;display:flex;gap:8px;align-items:center}
+.note span{flex:1}
+
+/* timer */
+.timer{background:var(--work);color:#fff;transition:background .4s}
+.timer.rest{background:var(--rest)}
+.timer .head .name,.timer .head button{color:#fff}
+.timer button:hover{background:#0003}
+.timer :focus-visible{outline-color:#fff}
+.timer .body{container-type:size}
+.clock{margin:auto;padding:4px 8px 12px;display:grid;justify-items:center;gap:min(10px,2cqh);width:100%}
+.time{font-size:min(30cqw,42cqh,150px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.modes{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+.modes button{padding:3px 9px}
+.modes button[aria-pressed=true]{background:#0004;font-weight:600}
+.ctl{display:flex;gap:6px;align-items:center}
+.timer .go{background:#fff;color:#172421;font-weight:700;padding:6px 20px}
+.timer .go:hover{background:#fff;opacity:.9}
+.set{padding:4px 14px 14px;display:grid;gap:8px;margin:auto;width:min(100%,290px)}
+.set label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.set input[type=number]{width:72px;background:#0003;border-color:#fff6;color:#fff}
+.set input[type=checkbox]{width:18px;height:18px;accent-color:#172421}
+
+/* notes, tasks, clock */
+.pad{flex:1;border:0;resize:none;background:none;padding:4px 13px 13px;border-radius:0;line-height:1.55}
+.pad:focus-visible{outline-offset:-2px}
+.list{list-style:none;margin:0;padding:0 6px 8px;flex:1;overflow:auto}
+.list li{display:flex;align-items:flex-start;gap:9px;padding:5px 5px 5px 7px;border-radius:6px}
+.list li:hover{background:var(--raise)}
+.list label{flex:1;display:flex;gap:9px;overflow-wrap:anywhere;min-width:0;cursor:pointer}
+.list input{margin:3px 0 0;width:15px;height:15px;flex:none;accent-color:var(--rest)}
+.list .done{color:var(--dim);text-decoration:line-through}
+.list button{padding:0 6px;color:var(--dim)}
+.now{margin:auto;text-align:center;padding:8px}
+.now b{display:block;font-size:min(17cqw,45cqh,110px);line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.now span{color:var(--dim)}
+.today .body{container-type:size}
+
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:80;background:var(--text);color:var(--bg);border-radius:9px;padding:8px 9px 8px 15px;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 24px)}
+#toast button{font-weight:700;text-decoration:underline}
+#toast button:hover{background:none}
+
+@media(max-width:699px){
+  #stage{overflow:auto}
+  .panel{position:relative;height:340px;margin-bottom:6px;width:100%!important;left:0!important;top:0!important}
+  .panel.max{position:fixed;inset:0!important;height:auto!important}
+  .split{display:none}
+  .head{cursor:default;touch-action:auto}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="bar">
+  <div id="tabs" role="group" aria-label="Layouts"></div>
+  <div class="menuwrap"><button class="solid" id="addBtn" aria-expanded="false">Add panel</button><div class="menu" id="addMenu" hidden></div></div>
+  <button id="fullBtn">Full screen</button>
+  <div class="menuwrap"><button id="moreBtn" aria-expanded="false">Options</button><div class="menu" id="moreMenu" hidden></div></div>
+</div>
+<main id="stage"><div id="empty" hidden>This layout is empty. Use Add panel to start.</div><div id="drop" hidden></div></main>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+const KEY = 'desk.v1', GAP = 6;
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+
+// el('button', {text, onclick, class...}, ...children)
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'text') n.textContent = v;
+    else if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n[k] = v;
+    else if (v === true) n.setAttribute(k, '');
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  n.append(...kids);
+  return n;
+}
+
+/* ---------- Panel types ---------- */
+const TIMER = { work: 25, short: 5, long: 15, every: 4, auto: true, sound: true, mode: 'work', done: 0, endsAt: null, left: 25 * 60000 };
+const TYPES = {
+  timer: { name: 'Pomodoro', hint: 'Work and break timer', data: () => ({ ...TIMER }), build: buildTimer },
+  video: { name: 'Video or music', hint: 'YouTube or Spotify', data: () => ({ url: '' }), build: buildVideo },
+  web:   { name: 'Web page', hint: 'Search or open a site', data: () => ({ url: '' }), build: buildWeb },
+  tasks: { name: 'Tasks', hint: 'Checklist', data: () => ({ items: [] }), build: buildTasks },
+  notes: { name: 'Notes', hint: 'Plain text, saved as you type', data: () => ({ text: '' }), build: buildNotes },
+  today: { name: 'Clock', hint: 'Time and date', data: () => ({}), build: buildClock },
+};
+
+/* ---------- State ----------
+   A layout is a tree. Leaf: {id}. Split: {dir:'row'|'col', r:0..1, a, b}. */
+const leaf = id => ({ id });
+const split = (dir, r, a, b) => ({ dir, r, a, b });
+const newPanel = type => ({ type, data: TYPES[type].data() });
+
+function starter() {
+  const p = { web: newPanel('web'), timer: newPanel('timer'), tasks: newPanel('tasks'), video: newPanel('video') };
+  const panels = {}, ids = {};
+  for (const k in p) { ids[k] = uid(); panels[ids[k]] = p[k]; }
+  return { id: uid(), name: 'Study', panels,
+    tree: split('row', .56, leaf(ids.web), split('col', .5, split('row', .55, leaf(ids.timer), leaf(ids.tasks)), leaf(ids.video))) };
+}
+function fresh() { const w = starter(); return { theme: 'dark', active: w.id, ws: [w] }; }
+
+// Rebuild saved or imported data so a damaged file cannot break the page.
+function clean(raw) {
+  if (!raw || !Array.isArray(raw.ws)) return null;
+  const used = new Set();
+  const ws = raw.ws.map(w => {
+    const panels = {};
+    const walk = n => {
+      if (!n || typeof n !== 'object') return null;
+      if (n.dir) {
+        const a = walk(n.a), b = walk(n.b);
+        if (!a || !b) return a || b;
+        return split(n.dir === 'col' ? 'col' : 'row', clamp(+n.r || .5, .08, .92), a, b);
+      }
+      const p = w.panels && Object.hasOwn(w.panels, n.id) ? w.panels[n.id] : null;
+      if (!p || !Object.hasOwn(TYPES, p.type)) return null;
+      const id = !used.has(n.id) && /^[a-z0-9]+$/.test(n.id) ? n.id : uid();
+      used.add(id);
+      const d = TYPES[p.type].data();
+      for (const k in d) {
+        const v = p.data && p.data[k];
+        if (d[k] === null ? (v === null || Number.isFinite(v)) : (typeof v === typeof d[k] && Array.isArray(v) === Array.isArray(d[k]))) d[k] = v;
+      }
+      if (p.type === 'tasks') d.items = d.items.filter(i => i && typeof i.text === 'string').map(i => ({ text: i.text, done: !!i.done }));
+      if (p.type === 'timer') {
+        for (const k of ['work', 'short', 'long']) d[k] = clamp(d[k] || 1, 1, 600);
+        d.every = clamp(Math.round(d.every) || 4, 1, 20);
+        if (!['work', 'short', 'long'].includes(d.mode)) d.mode = 'work';
+      }
+      panels[id] = { type: p.type, data: d };
+      return leaf(id);
+    };
+    const tree = walk(w && w.tree);
+    return { id: uid(), was: w && w.id, name: String((w && w.name) || 'Layout').slice(0, 40), panels, tree };
+  });
+  if (!ws.length) return null;
+  const act = ws.find(w => w.was === raw.active) || ws[0];
+  ws.forEach(w => delete w.was);
+  return { theme: raw.theme === 'light' ? 'light' : 'dark', active: act.id, ws };
+}
+
+let S;
+try { S = clean(JSON.parse(localStorage.getItem(KEY))); } catch { S = null; }
+S = S || fresh();
+let saveT, warned = false;
+function saveNow() {
+  clearTimeout(saveT);
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch { if (!warned) { warned = true; toast('This browser is not saving changes. Use Options, Download backup.'); } }
+}
+function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
+addEventListener('pagehide', saveNow);
+const cur = () => S.ws.find(w => w.id === S.active);
+
+/* ---------- Tree helpers ---------- */
+function removeLeaf(n, id) {
+  if (!n) return null;
+  if (!n.dir) return n.id === id ? null : n;
+  const a = removeLeaf(n.a, id), b = removeLeaf(n.b, id);
+  if (a && b) { n.a = a; n.b = b; return n; }
+  return a || b;
+}
+function insertAt(n, target, id, side) {
+  if (!n.dir) {
+    if (n.id !== target) return n;
+    const dir = side === 'left' || side === 'right' ? 'row' : 'col';
+    const first = side === 'left' || side === 'top';
+    return split(dir, .5, first ? leaf(id) : n, first ? n : leaf(id));
+  }
+  n.a = insertAt(n.a, target, id, side); n.b = insertAt(n.b, target, id, side);
+  return n;
+}
+function swap(n, x, y) {
+  if (!n.dir) { if (n.id === x) n.id = y; else if (n.id === y) n.id = x; return; }
+  swap(n.a, x, y); swap(n.b, x, y);
+}
+
+/* ---------- Drawing ----------
+   Panels are positioned absolutely and never moved in the DOM, because moving an
+   iframe reloads it. That keeps videos playing while the layout changes. */
+const views = new Map(); // id -> {node, wsId, tick}
+let rects = {}, maxId = null;
+
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const live = new Set(S.ws.flatMap(w => Object.keys(w.panels)));
+  for (const [id, v] of views) if (!live.has(id)) { v.node.remove(); views.delete(id); }
+  const w = cur();
+  for (const id in w.panels) if (!views.has(id)) makeView(id, w);
+  for (const v of views.values()) v.node.hidden = v.wsId !== w.id;
+  drawTabs(); layout(); tick();
+}
+function layout() {
+  stage.querySelectorAll('.split').forEach(s => s.remove());
+  rects = {};
+  const w = cur();
+  if (maxId && !w.panels[maxId]) maxId = null;
+  $('empty').hidden = !!w.tree;
+  if (w.tree) place(w.tree, { x: 0, y: 0, w: stage.clientWidth, h: stage.clientHeight });
+  for (const id in rects) {
+    const n = views.get(id).node, max = id === maxId;
+    const r = max ? { x: 0, y: 0, w: stage.clientWidth, h: stage.clientHeight } : rects[id];
+    n.classList.toggle('max', max);
+    n.querySelector('.maxbtn').textContent = max ? 'Restore' : 'Expand';
+    Object.assign(n.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: innerWidth < 700 ? '' : r.h + 'px' });
+  }
+}
+function place(n, r) {
+  if (!n.dir) { rects[n.id] = r; return; }
+  const row = n.dir === 'row', len = (row ? r.w : r.h) - GAP, first = Math.round(len * n.r);
+  place(n.a, row ? { ...r, w: first } : { ...r, h: first });
+  place(n.b, row ? { ...r, x: r.x + first + GAP, w: len - first } : { ...r, y: r.y + first + GAP, h: len - first });
+  const bar = el('div', { class: 'split ' + n.dir, tabindex: 0, role: 'separator', 'aria-label': 'Resize panels',
+    'aria-orientation': row ? 'vertical' : 'horizontal', 'aria-valuenow': Math.round(n.r * 100) });
+  Object.assign(bar.style, row ? { left: r.x + first + 'px', top: r.y + 'px', width: GAP + 'px', height: r.h + 'px' }
+                               : { left: r.x + 'px', top: r.y + first + 'px', width: r.w + 'px', height: GAP + 'px' });
+  bar.node = n;
+  bar.onpointerdown = e => {
+    e.preventDefault();
+    document.body.classList.add('busy');
+    const box = stage.getBoundingClientRect();
+    const move = ev => {
+      const at = row ? ev.clientX - box.left - r.x : ev.clientY - box.top - r.y;
+      n.r = clamp((at - GAP / 2) / len, .08, .92); layout();
+    };
+    const up = () => { document.body.classList.remove('busy'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); save(); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  bar.onkeydown = e => {
+    const d = { ArrowLeft: -.02, ArrowUp: -.02, ArrowRight: .02, ArrowDown: .02 }[e.key];
+    if (!d) return;
+    e.preventDefault(); n.r = clamp(n.r + d, .08, .92); layout(); save();
+    [...stage.querySelectorAll('.split')].find(b => b.node === n).focus();
+  };
+  stage.append(bar);
+}
+
+function makeView(id, w) {
+  const p = w.panels[id], type = TYPES[p.type];
+  const name = el('span', { class: 'name', text: type.name });
+  const extra = el('span');
+  const head = el('div', { class: 'head', title: 'Drag to move' }, name, extra,
+    el('button', { class: 'maxbtn', text: 'Expand', onclick: () => { maxId = maxId === id ? null : id; layout(); } }),
+    el('button', { text: '✕', 'aria-label': 'Close ' + type.name, title: 'Close', onclick: () => closePanel(id) }));
+  const body = el('div', { class: 'body' });
+  const node = el('section', { class: 'panel ' + p.type, 'aria-label': type.name }, head, body);
+  const view = { node, wsId: w.id, tick: null };
+  views.set(id, view);
+  stage.append(node);
+  head.onpointerdown = e => startDrag(e, id);
+  head.ondblclick = e => { if (!e.target.closest('button')) { maxId = maxId === id ? null : id; layout(); } };
+  view.tick = type.build({ body, extra, node, name, data: p.data }) || null;
+}
+
+/* ---------- Drag to rearrange ---------- */
+function startDrag(e, id) {
+  if (e.button || e.target.closest('button') || innerWidth < 700 || maxId) return;
+  const x0 = e.clientX, y0 = e.clientY, box = stage.getBoundingClientRect(), node = views.get(id).node;
+  let on = false, hit = null;
+  const move = ev => {
+    if (!on) {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      on = true; document.body.classList.add('busy'); node.classList.add('lift');
+    }
+    const x = ev.clientX - box.left, y = ev.clientY - box.top;
+    hit = null;
+    for (const t in rects) {
+      const r = rects[t];
+      if (t === id || x < r.x || y < r.y || x > r.x + r.w || y > r.y + r.h) continue;
+      const fx = (x - r.x) / r.w, fy = (y - r.y) / r.h;
+      const [side, d] = [['left', fx], ['right', 1 - fx], ['top', fy], ['bottom', 1 - fy]].sort((a, b) => a[1] - b[1])[0];
+      hit = { t, side: d < .28 ? side : 'swap' };
+      const o = { ...r };
+      if (hit.side === 'left' || hit.side === 'right') { o.w /= 2; if (hit.side === 'right') o.x += o.w; }
+      if (hit.side === 'top' || hit.side === 'bottom') { o.h /= 2; if (hit.side === 'bottom') o.y += o.h; }
+      Object.assign($('drop').style, { left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px' });
+    }
+    $('drop').hidden = !hit;
+  };
+  const end = drop => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', cancel); removeEventListener('keydown', esc);
+    document.body.classList.remove('busy'); node.classList.remove('lift'); $('drop').hidden = true;
+    if (!drop || !on || !hit) return;
+    const w = cur();
+    if (hit.side === 'swap') swap(w.tree, id, hit.t);
+    else { w.tree = removeLeaf(w.tree, id); w.tree = insertAt(w.tree, hit.t, id, hit.side); }
+    layout(); save();
+  };
+  const up = () => end(true), cancel = () => end(false), esc = ev => { if (ev.key === 'Escape') end(false); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+  addEventListener('pointercancel', cancel); addEventListener('keydown', esc);
+}
+
+/* ---------- Panels and layouts ---------- */
+function addPanel(type) {
+  const w = cur(), id = uid();
+  maxId = null; layout();
+  w.panels[id] = newPanel(type);
+  if (!w.tree) w.tree = leaf(id);
+  else { // split the biggest panel along its longer side
+    const [t, r] = Object.entries(rects).sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h)[0];
+    w.tree = insertAt(w.tree, t, id, r.w > r.h ? 'right' : 'bottom');
+  }
+  render(); save();
+  const first = views.get(id).node.querySelector('.body input, .body textarea');
+  if (first) first.focus();
+}
+function closePanel(id) {
+  const w = cur(), before = structuredClone({ tree: w.tree, panels: w.panels }), name = TYPES[w.panels[id].type].name;
+  w.tree = removeLeaf(w.tree, id); const kept = w.panels[id]; delete w.panels[id];
+  render(); save();
+  toast(name + ' closed.', 'Undo', () => {
+    if (!S.ws.includes(w)) return;
+    w.panels[id] = kept;
+    // Restore the old arrangement unless panels were added or removed since.
+    const same = Object.keys(before.panels).sort().join() === Object.keys(w.panels).sort().join();
+    w.tree = same ? before.tree : w.tree ? split('row', .7, w.tree, leaf(id)) : leaf(id);
+    render(); save();
+  });
+}
+function go(id) { S.active = id; maxId = null; render(); save(); }
+function drawTabs() {
+  $('tabs').replaceChildren(...S.ws.map(w => el('button', { text: w.name, 'aria-pressed': String(w.id === S.active), title: 'Double-click to rename',
+    onclick: () => { if (w.id !== S.active) go(w.id); }, ondblclick: rename })),
+    el('button', { text: '+ Layout', onclick: () => { const w = { id: uid(), name: 'Layout ' + (S.ws.length + 1), panels: {}, tree: null }; S.ws.push(w); go(w.id); rename(); } }));
+}
+function rename() {
+  const w = cur(), b = $('tabs').querySelector('[aria-pressed=true]');
+  if (!b) return;
+  const i = el('input', { maxlength: 40, 'aria-label': 'Layout name' });
+  i.value = w.name;
+  let ended = false;
+  const end = keep => { if (ended) return; ended = true; if (keep && i.value.trim()) w.name = i.value.trim(); drawTabs(); save(); };
+  i.onblur = () => end(true);
+  i.onkeydown = e => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+  b.replaceWith(i); i.focus(); i.select();
+}
+function duplicate() {
+  const src = cur(), copy = clean({ ws: [structuredClone(src)] }).ws[0], map = {};
+  const re = n => { if (n.dir) { re(n.a); re(n.b); } else n.id = map[n.id]; };
+  const panels = {};
+  for (const id in copy.panels) { map[id] = uid(); const p = panels[map[id]] = copy.panels[id]; if (p.type === 'timer') { p.data.endsAt = null; p.data.left = p.data[p.data.mode] * 60000; } }
+  if (copy.tree) re(copy.tree);
+  copy.panels = panels; copy.name = (src.name + ' copy').slice(0, 40);
+  S.ws.push(copy); go(copy.id); rename();
+}
+function removeLayout() {
+  const w = cur(), at = S.ws.indexOf(w);
+  S.ws.splice(at, 1);
+  if (!S.ws.length) S.ws.push({ id: uid(), name: 'Layout 1', panels: {}, tree: null });
+  go(S.ws[Math.max(0, at - 1)].id);
+  toast('Deleted ' + w.name + '.', 'Undo', () => { S.ws.splice(at, 0, w); go(w.id); });
+}
+
+/* ---------- Menus and toast ---------- */
+function menu(btn, box, fill) {
+  $(btn).onclick = () => {
+    const open = $(box).hidden; closeMenus();
+    if (open) { $(box).replaceChildren(...fill()); $(box).hidden = false; $(btn).setAttribute('aria-expanded', 'true'); $(box).querySelector('button').focus(); }
+  };
+}
+function closeMenus() { for (const [b, m] of [['addBtn', 'addMenu'], ['moreBtn', 'moreMenu']]) { $(m).hidden = true; $(b).setAttribute('aria-expanded', 'false'); } }
+const item = (text, fn, hint) => { const b = el('button', { text, onclick: () => { closeMenus(); fn(); } }); if (hint) b.append(el('small', { text: hint })); return b; };
+addEventListener('pointerdown', e => { if (!e.target.closest('.menuwrap')) closeMenus(); });
+addEventListener('blur', closeMenus); // clicking into an iframe
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenus(); if (maxId) { maxId = null; layout(); } } });
+menu('addBtn', 'addMenu', () => Object.entries(TYPES).map(([k, t]) => item(t.name, () => addPanel(k), t.hint)));
+menu('moreBtn', 'moreMenu', () => [
+  item('Rename layout', rename), item('Duplicate layout', duplicate), item('Delete layout', removeLayout), el('hr'),
+  item(S.theme === 'dark' ? 'Use light theme' : 'Use dark theme', () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; render(); save(); }), el('hr'),
+  item('Download backup', backup, 'Layouts, notes and tasks'), item('Restore backup', () => $('file').click()),
+]);
+$('fullBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => toast('Full screen is not available here.'));
+document.onfullscreenchange = () => { $('fullBtn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; };
+
+let toastT;
+function toast(msg, action, fn) {
+  clearTimeout(toastT);
+  $('toast').replaceChildren(el('span', { text: msg }), el('button', { text: action || 'OK', onclick: () => { $('toast').hidden = true; if (fn) fn(); } }));
+  $('toast').hidden = false;
+  toastT = setTimeout(() => { $('toast').hidden = true; }, 7000);
+}
+function backup() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' })), download: 'desk-backup.json' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let next = null;
+  try { next = clean(JSON.parse(await f.text())); } catch {}
+  if (!next) return toast('That file is not a Desk backup.');
+  const old = S;
+  const use = s => { for (const v of views.values()) v.node.remove(); views.clear(); S = s; maxId = null; render(); save(); };
+  use(next); toast('Backup restored.', 'Undo', () => use(old));
+};
+
+/* ---------- Pomodoro ---------- */
+const MODES = { work: 'Work', short: 'Short break', long: 'Long break' };
+let audio;
+function unlockAudio() { try { audio = audio || new AudioContext(); audio.resume(); } catch {} }
+function chime() {
+  if (!audio) return;
+  [523, 659, 784].forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .22;
+    o.frequency.value = f; o.connect(g).connect(audio.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .7);
+    o.start(t); o.stop(t + .75);
+  });
+}
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+function buildTimer({ body, extra, node, data: d }) {
+  let settings = false, pip = null;
+  const left = () => d.endsAt ? d.endsAt - Date.now() : d.left;
+  const setMode = (m, run) => { d.mode = m; d.left = d[m] * 60000; d.endsAt = run ? Date.now() + d.left : null; draw(); save(); };
+  const toggle = () => {
+    unlockAudio();
+    if (d.endsAt) { d.left = Math.max(0, left()); d.endsAt = null; }
+    else { if (d.left <= 0) d.left = d[d.mode] * 60000; d.endsAt = Date.now() + d.left; if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }
+    draw(); save();
+  };
+  const finish = (skipped, run) => {
+    let next = 'work';
+    if (d.mode === 'work') { if (!skipped) d.done++; next = !skipped && d.done % d.every === 0 ? 'long' : 'short'; }
+    setMode(next, run);
+    return next;
+  };
+
+  const time = el('div', { class: 'time', role: 'timer' }), goBtn = el('button', { class: 'go', onclick: toggle });
+  const modes = el('div', { class: 'modes' }, ...Object.entries(MODES).map(([k, t]) => el('button', { text: t, 'data-m': k, onclick: () => setMode(k, false) })));
+  const count = el('div');
+  const face = el('div', { class: 'clock' }, modes, time,
+    el('div', { class: 'ctl' }, el('button', { text: 'Reset', onclick: () => setMode(d.mode, false) }), goBtn, el('button', { text: 'Skip', onclick: () => finish(true, !!d.endsAt) })), count);
+
+  const num = (k, label, max) => {
+    const i = el('input', { type: 'number', min: 1, max, step: 1 }); i.value = d[k];
+    i.onchange = () => { const old = d[k]; d[k] = clamp(Math.round(+i.value) || old, 1, max); i.value = d[k];
+      if (k === d.mode && !d.endsAt && d.left === old * 60000) d.left = d[k] * 60000; draw(); save(); };
+    return el('label', {}, label, i);
+  };
+  const chk = (k, label) => { const i = el('input', { type: 'checkbox' }); i.checked = d[k]; i.onchange = () => { d[k] = i.checked; save(); }; return el('label', {}, label, i); };
+  const form = el('div', { class: 'set' }, num('work', 'Work (minutes)', 600), num('short', 'Short break (minutes)', 600), num('long', 'Long break (minutes)', 600),
+    num('every', 'Sessions before long break', 20), chk('auto', 'Start next one automatically'), chk('sound', 'Play a sound'),
+    el('button', { text: 'Clear session count', onclick: () => { d.done = 0; draw(); save(); } }));
+
+  const gear = el('button', { text: 'Settings', onclick: () => { settings = !settings; draw(); } });
+  extra.append(gear);
+  if ('documentPictureInPicture' in window) extra.prepend(el('button', { text: 'Float', title: 'Keep the timer on top of every other window', onclick: async () => {
+    if (pip) return pip.win.close();
+    try {
+      const win = await documentPictureInPicture.requestWindow({ width: 260, height: 150 });
+      const t = win.document.createElement('div'), b = win.document.createElement('button');
+      win.document.body.style.cssText = 'margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;font-family:"Avenir Next",system-ui,sans-serif';
+      t.style.cssText = 'font-size:min(28vw,48vh);line-height:1;font-weight:600;font-variant-numeric:tabular-nums';
+      b.style.cssText = 'font:700 14px system-ui;border:0;border-radius:6px;padding:6px 18px;background:#fff;color:#172421;cursor:pointer';
+      b.onclick = toggle; win.document.body.append(t, b);
+      pip = { win, t, b }; win.addEventListener('pagehide', () => { pip = null; }); draw();
+    } catch { toast('The floating timer could not open here.'); }
+  } }));
+
+  function draw() {
+    const show = settings ? form : face;
+    if (body.firstChild !== show) body.replaceChildren(show);
+    gear.textContent = settings ? 'Done' : 'Settings';
+    node.classList.toggle('rest', d.mode !== 'work');
+    time.textContent = mmss(left());
+    goBtn.textContent = d.endsAt ? 'Pause' : 'Start';
+    modes.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === d.mode)));
+    count.textContent = d.done === 1 ? '1 session done' : d.done + ' sessions done';
+    if (pip) { pip.t.textContent = time.textContent; pip.b.textContent = goBtn.textContent; pip.win.document.body.style.background = d.mode === 'work' ? '#cf4430' : '#2f7d66'; }
+  }
+  draw();
+  return () => {
+    if (d.endsAt && left() <= 0) {
+      const stale = left() < -60000; // page was closed when it ran out
+      const next = finish(false, d.auto && !stale);
+      if (!stale) {
+        if (d.sound) chime();
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification(next === 'work' ? 'Break is over' : 'Time for a break', { body: MODES[next] + ', ' + d[next] + ' min' }); } catch {}
+      }
+    }
+    if (d.endsAt) { draw(); return mmss(left()) + ' ' + MODES[d.mode]; }
+  };
+}
+
+/* ---------- Video and music ---------- */
+function mediaSrc(raw) {
+  let u; try { u = new URL(/^https?:/i.test(raw) ? raw : 'https://' + raw); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m|music)\./, ''), ok = /^[\w-]{6,}$/;
+  if (host === 'open.spotify.com') {
+    const m = u.pathname.match(/\/(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]+)/);
+    return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}` : null;
+  }
+  if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
+  const id = host === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/) || [])[1];
+  const list = u.searchParams.get('list'), q = new URLSearchParams({ rel: '0', playsinline: '1' });
+  const t = (u.searchParams.get('t') || '').match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+  if (t) { const s = (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0); if (s) q.set('start', s); }
+  if (list && ok.test(list)) q.set('list', list);
+  if (id && ok.test(id)) { if (!q.has('list')) { q.set('loop', '1'); q.set('playlist', id); } return `https://www.youtube.com/embed/${id}?${q}`; }
+  return q.has('list') ? `https://www.youtube.com/embed/videoseries?${q}` : null;
+}
+function player(src) {
+  if (location.protocol === 'file:' && src.includes('youtube.com')) return el('div', { class: 'ask' },
+    el('p', { class: 'err', text: 'YouTube will not play in a file opened from your computer.' }),
+    el('p', { text: 'Your link is saved. It plays once this page is on GitHub Pages.' }));
+  return el('iframe', { class: 'frame', src, title: 'Player', allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' });
+}
+function buildVideo({ body, extra, node, data: d }) {
+  const change = el('button', { text: 'Change', onclick: () => { d.url = ''; draw(); save(); body.querySelector('input').focus(); } });
+  extra.append(change);
+  function draw() {
+    const src = d.url && mediaSrc(d.url);
+    change.hidden = !src;
+    if (src) return body.replaceChildren(player(src));
+    const msg = el('p', { role: 'status', text: 'Paste a YouTube or Spotify link to play it here, or type words to search YouTube.' });
+    const i = el('input', { placeholder: 'Link or search words', 'aria-label': 'YouTube or Spotify link, or search words', autocomplete: 'off', spellcheck: 'false' });
+    const f = el('form', { onsubmit: e => {
+      e.preventDefault();
+      const v = i.value.trim(); if (!v) return;
+      if (mediaSrc(v)) { d.url = v; draw(); save(); return; }
+      if (/^https?:\/\//i.test(v)) { msg.textContent = 'That is not a YouTube or Spotify link I can play.'; return; }
+      openOver(/^(youtube|yt|youtube\.com)$/i.test(v) ? 'https://www.youtube.com/' : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v), node);
+      i.value = ''; msg.textContent = 'YouTube opened in a window. Copy the link of the video you want, then paste it here.';
+    } }, i, el('button', { class: 'solid', text: 'Go' }));
+    i.onpaste = () => setTimeout(() => { if (mediaSrc(i.value.trim())) f.requestSubmit(); });
+    body.replaceChildren(el('div', { class: 'ask' }, f, msg));
+  }
+  draw();
+}
+
+/* ---------- Web page ---------- */
+const NAMES = {
+  google: 'https://www.google.com/', youtube: 'https://www.youtube.com/', yt: 'https://www.youtube.com/', gmail: 'https://mail.google.com/',
+  calendar: 'https://calendar.google.com/', 'google calendar': 'https://calendar.google.com/', docs: 'https://docs.google.com/', 'google docs': 'https://docs.google.com/',
+  hellointerview: 'https://www.hellointerview.com/learn', 'hello interview': 'https://www.hellointerview.com/learn', neetcode: 'https://neetcode.io/', leetcode: 'https://leetcode.com/',
+  bytebytego: 'https://bytebytego.com/', killercoda: 'https://killercoda.com/', github: 'https://github.com/', kubernetes: 'https://kubernetes.io/docs/home/', k8s: 'https://kubernetes.io/docs/home/', 'kubernetes docs': 'https://kubernetes.io/docs/home/',
+  excalidraw: 'https://excalidraw.com/', wikipedia: 'https://en.wikipedia.org/', bing: 'https://www.bing.com/', claude: 'https://claude.ai/', chatgpt: 'https://chatgpt.com/', spotify: 'https://open.spotify.com/',
+  linkedin: 'https://www.linkedin.com/', reddit: 'https://www.reddit.com/', notion: 'https://www.notion.so/', medium: 'https://medium.com/', stackoverflow: 'https://stackoverflow.com/', 'stack overflow': 'https://stackoverflow.com/', netflix: 'https://www.netflix.com/',
+};
+// Sites that refuse to load inside another page. Add more here as you find them.
+const BLOCKED = ['youtube.com', 'hellointerview.com', 'github.com', 'duckduckgo.com', 'chatgpt.com', 'claude.ai', 'leetcode.com', 'linkedin.com', 'reddit.com', 'x.com', 'stackoverflow.com',
+  'medium.com', 'killercoda.com', 'bytebytego.com', 'notion.so', 'open.spotify.com', 'netflix.com', 'w3schools.com', 'geeksforgeeks.org',
+  'mail.google.com', 'docs.google.com', 'drive.google.com', 'calendar.google.com', 'accounts.google.com'];
+const isBlocked = url => { const h = new URL(url).hostname; return BLOCKED.some(b => h === b || h.endsWith('.' + b)); };
+
+function webUrl(raw) {
+  if (!raw) return null;
+  try {
+    const local = /^(localhost|127\.0\.0\.1)([:/]|$)/i.test(raw);
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : (local ? 'http://' : 'https://') + raw);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && (u.hostname.includes('.') || u.hostname === 'localhost') ? u.href : null;
+  } catch { return null; }
+}
+// Address bar: a known name, then a web address, then a Google search.
+function resolve(raw) {
+  const k = raw.toLowerCase().replace(/\s+/g, ' ');
+  if (Object.hasOwn(NAMES, k)) return NAMES[k];
+  return (!/\s/.test(raw) && webUrl(raw)) || 'https://www.google.com/search?q=' + encodeURIComponent(raw);
+}
+// igu=1 is Google's own switch for a page that can be embedded.
+function frameUrl(url) {
+  const u = new URL(url);
+  if (/^(www\.)?google\.com$/.test(u.hostname) && ['/', '/webhp', '/search'].includes(u.pathname)) {
+    u.hostname = 'www.google.com'; if (u.pathname === '/') u.pathname = '/webhp'; u.searchParams.set('igu', '1');
+  }
+  return u.href;
+}
+function openOver(url, node) {
+  const r = node.getBoundingClientRect(), top = screenY + (outerHeight - innerHeight);
+  open(url, '_blank', `popup,noopener,left=${Math.round(screenX + r.left)},top=${Math.round(top + r.top)},width=${Math.round(r.width)},height=${Math.round(r.height)}`);
+}
+function buildWeb({ body, extra, node, name, data: d }) {
+  const win = el('button', { text: 'Open in window', onclick: () => openOver(webUrl(d.url), node) });
+  extra.append(win);
+  const box = el('input', { placeholder: 'Search or type a site name', 'aria-label': 'Search or type a site name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  box.onfocus = () => box.select();
+  const view = el('div', { class: 'webview' });
+  body.append(el('form', { class: 'urlrow', onsubmit: e => {
+    e.preventDefault();
+    const v = box.value.trim(); if (!v) return;
+    d.url = resolve(v); draw(); save(); box.blur();
+    if (!mediaSrc(d.url) && isBlocked(d.url)) openOver(d.url, node);
+  } }, box, el('button', { text: 'Go' })), view);
+  function draw() {
+    const src = webUrl(d.url);
+    win.hidden = !src;
+    box.value = src || '';
+    const host = src && new URL(src).hostname.replace(/^www\./, '');
+    name.textContent = host || 'Web page';
+    if (!src) return view.replaceChildren(el('div', { class: 'ask' }, el('p', { text: 'Type a name like google or kubernetes, a web address, or anything you want to search for.' })));
+    const media = mediaSrc(src);
+    if (media) return view.replaceChildren(player(media));
+    if (isBlocked(src)) return view.replaceChildren(el('div', { class: 'ask' },
+      el('p', { class: 'err', text: host + ' does not allow being shown inside another site.' }),
+      el('p', { text: 'It opens in its own window, sized to fit this spot.' }),
+      el('button', { class: 'solid', text: 'Open ' + host, onclick: () => openOver(src, node) })));
+    const tip = el('div', { class: 'note' }, el('span', { text: 'Blank or “refused to connect”? That site blocks embedding. Use Open in window.' }), el('button', { text: 'Hide', onclick: () => tip.remove() }));
+    view.replaceChildren(el('iframe', { class: 'frame', src: frameUrl(src), title: host, referrerpolicy: 'strict-origin-when-cross-origin', allow: 'fullscreen; clipboard-write',
+      sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads' }), tip);
+  }
+  draw();
+}
+
+/* ---------- Tasks, notes, clock ---------- */
+function buildTasks({ body, extra, data: d }) {
+  const i = el('input', { placeholder: 'Add a task', 'aria-label': 'Add a task', maxlength: 300 }), ul = el('ul', { class: 'list' });
+  const clear = el('button', { text: 'Clear done', onclick: () => { const old = d.items; d.items = old.filter(t => !t.done); draw(); save(); toast('Cleared finished tasks.', 'Undo', () => { d.items = old; draw(); save(); }); } });
+  extra.append(clear);
+  body.append(el('form', { class: 'urlrow', onsubmit: e => { e.preventDefault(); const t = i.value.trim(); if (!t) return; d.items.push({ text: t, done: false }); i.value = ''; draw(); save(); ul.scrollTop = ul.scrollHeight; } }, i, el('button', { text: 'Add' })), ul);
+  function draw() {
+    clear.hidden = !d.items.some(t => t.done);
+    ul.replaceChildren(...d.items.map(t => {
+      const c = el('input', { type: 'checkbox', onchange: () => { t.done = c.checked; s.className = t.done ? 'done' : ''; clear.hidden = !d.items.some(x => x.done); save(); } }); c.checked = t.done;
+      const s = el('span', { text: t.text, class: t.done ? 'done' : '' });
+      return el('li', {}, el('label', {}, c, s), el('button', { text: '✕', 'aria-label': 'Delete ' + t.text, onclick: () => { d.items = d.items.filter(x => x !== t); draw(); save(); } }));
+    }));
+  }
+  draw();
+}
+function buildNotes({ body, data: d }) {
+  const t = el('textarea', { class: 'pad', placeholder: 'Write anything', 'aria-label': 'Notes' });
+  t.value = d.text; t.oninput = () => { d.text = t.value; save(); };
+  body.append(t);
+}
+function buildClock({ body }) {
+  const b = el('b'), s = el('span'); body.append(el('div', { class: 'now' }, b, s));
+  const draw = () => { const n = new Date(); b.textContent = n.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); s.textContent = n.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); };
+  draw(); return draw;
+}
+
+/* ---------- Start ---------- */
+function tick() {
+  let title = '';
+  for (const v of [...views.values()]) { const t = v.tick && v.tick(); if (t && !title) title = t; }
+  document.title = title || 'Desk';
+}
+// A worker keeps the timer accurate when the tab is in the background.
+try { new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),500)']))).onmessage = tick; }
+catch { setInterval(tick, 500); }
+new ResizeObserver(layout).observe(stage);
+addEventListener('pointerdown', unlockAudio, { once: true });
+render();
+</script>
+</body>
+</html>
