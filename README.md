@@ -6,7 +6,10 @@ One browser page that holds your whole study or work setup: a Pomodoro timer, mu
 
 ![Demo: opening the Kubernetes docs, playing a video, starting the timer, then dragging and resizing panels](docs/demo.gif)
 
-It is a single HTML file with no install, build step, account or server.
+There are two ways to use it:
+
+- **Website:** a single HTML file with no install, build step, account or server.
+- **Mac app:** the same desk, but every panel is a real browser. Sites that refuse to load on the website, like Hello Interview and YouTube's main site, open right inside it. [Set up the Mac app](#mac-app).
 
 ## Panels
 
@@ -45,6 +48,33 @@ python3 -m http.server 8000
 ```
 
 Then open <http://localhost:8000>. Use this rather than double-clicking `index.html`, because YouTube will not play in a page opened as a file (error 153).
+
+## Mac app
+
+You need [Node.js](https://nodejs.org) 22.12 or later.
+
+```bash
+git clone https://github.com/ashthetis/my-virtual-desk.git
+cd my-virtual-desk/desktop
+npm install
+npm start
+```
+
+To make an app you can keep in your Dock:
+
+```bash
+npm run build
+open dist/*/
+```
+
+Drag **My Virtual Desk** into your Applications folder.
+
+- Links that open a new tab become a tab in the same panel.
+- The video panel is YouTube itself, so you can search and browse in place.
+- Sign-ins are kept between sessions, separately from your normal browser.
+- To bring over a desk from the website, use **Options → Download backup** there and **Restore backup** in the app.
+
+The app loads the same `index.html` as the website, so a change there updates both. The Mac-only code is in `desktop/`.
 
 ## How it works
 
@@ -135,8 +165,12 @@ It then appears under **Add panel**, and anything in `data` is saved for you.
 
 ## Known limits
 
+The first two apply to the website only.
+
 - **Some sites can't be shown in a panel.** YouTube's main site, Hello Interview, GitHub, LeetCode and others block it for security, and a web page can't override that. They open in a separate window instead.
 - **You may look signed out** on sites inside a panel, because browsers limit cookies there.
+- **Spotify may not play in the Mac app,** because it lacks the copy protection Spotify's player needs. It works on the website.
+- **Google may refuse sign-in in the Mac app,** since it restricts sign-in from apps like this one. Use an email sign-in where a site offers it.
 - **Nothing syncs between browsers.** Clearing your browser data also clears your desk, so download a backup now and then.
 
 <sub>The video in the demo is <a href="https://peach.blender.org/">Big Buck Bunny</a>, © Blender Foundation, CC BY 3.0. The page is the <a href="https://kubernetes.io/docs/home/">Kubernetes documentation</a>, CC BY 4.0.</sub>

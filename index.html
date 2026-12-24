@@ -60,7 +60,8 @@ input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
 .split.row{cursor:col-resize}.split.col{cursor:row-resize}
 .split:hover,.split.on{background:var(--mark)}
 #drop{position:absolute;z-index:40;background:var(--mark);opacity:.32;border-radius:10px;pointer-events:none;transition:all .1s}
-body.busy iframe{pointer-events:none}
+body.busy iframe,body.busy webview{pointer-events:none}
+webview{flex:1;min-height:0;display:flex;background:#fff}
 body.busy{user-select:none}
 #empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim)}
 
@@ -76,6 +77,8 @@ body.busy{user-select:none}
 .webview{flex:1;min-height:0;display:flex;flex-direction:column}
 .urlrow{display:flex;gap:5px;padding:0 6px 6px;flex:none}
 .urlrow input{flex:1}
+.urlrow .nav{padding:5px 8px;color:var(--dim)}
+.urlrow .nav:disabled{opacity:.35;cursor:default}
 .ask{margin:auto;padding:18px;width:min(100%,400px);display:grid;gap:9px}
 .ask p{margin:0;color:var(--dim)}
 .ask form{display:flex;gap:6px}
@@ -164,6 +167,32 @@ function el(tag, props = {}, ...kids) {
   }
   n.append(...kids);
   return n;
+}
+
+/* ---------- Mac app ----------
+   In the desktop app (see desktop/) every page is a real browser view, so sites that
+   refuse to be embedded still work. On the website, APP is undefined. */
+const APP = window.deskApp;
+const appViews = new Map(); // <webview> -> what to do when it asks for a new tab
+if (APP) APP.onOpenTab((id, url) => { for (const [v, fn] of appViews) { let match = false; try { match = v.getWebContentsId() === id; } catch {} if (match) return fn(url); } });
+function appPage(src, { onUrl, onTitle, onOpen }) {
+  for (const v of appViews.keys()) if (!v.isConnected) appViews.delete(v);
+  const v = el('webview', { src, partition: 'persist:desk', allowpopups: true });
+  appViews.set(v, onOpen);
+  const moved = e => { if (e.isMainFrame !== false && /^https?:/.test(e.url)) onUrl(e.url); };
+  v.addEventListener('did-navigate', moved);
+  v.addEventListener('did-navigate-in-page', moved);
+  v.addEventListener('did-stop-loading', () => { let url; try { url = v.getURL(); } catch { return; } moved({ url }); });
+  if (onTitle) v.addEventListener('page-title-updated', e => onTitle(e.title));
+  v.addEventListener('did-fail-load', e => { if (e.isMainFrame && e.errorCode !== -3) toast('That page did not load. Check the address and your connection.'); });
+  return v;
+}
+// Back, forward and reload buttons for whichever view is showing.
+function navButtons(view) {
+  const b = (text, label, can, act) => { const n = el('button', { class: 'nav', type: 'button', text, title: label, 'aria-label': label, onclick: () => { const v = view(); if (v) v[act](); } }); n.can = can; return n; };
+  const all = [b('←', 'Back', 'canGoBack', 'goBack'), b('→', 'Forward', 'canGoForward', 'goForward'), b('↻', 'Reload', null, 'reload')];
+  const update = () => { const v = view(); for (const n of all) { try { n.disabled = !v || !!(n.can && !v[n.can]()); } catch { n.disabled = true; } } };
+  return { all, update };
 }
 
 /* ---------- Panel types ---------- */
@@ -546,7 +575,7 @@ function buildTimer({ body, extra, node, data: d }) {
 
   const gear = el('button', { text: 'Settings', onclick: () => { settings = !settings; draw(); } });
   extra.append(gear);
-  if ('documentPictureInPicture' in window) extra.prepend(el('button', { text: 'Float', title: 'Keep the timer on top of every other window', onclick: async () => {
+  if (!APP && 'documentPictureInPicture' in window) extra.prepend(el('button', { text: 'Float', title: 'Keep the timer on top of every other window', onclick: async () => {
     if (pip) return pip.win.close();
     try {
       const win = await documentPictureInPicture.requestWindow({ width: 260, height: 150 });
@@ -607,7 +636,22 @@ function player(src) {
     el('p', { text: 'Your link is saved. It plays once this page is on GitHub Pages.' }));
   return el('iframe', { class: 'frame', src, title: 'Player', allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' });
 }
-function buildVideo({ body, extra, node, data: d }) {
+// In the app the video panel is YouTube itself, so you can search and browse in place.
+function buildVideoApp({ body, name, data: d }) {
+  name.textContent = 'YouTube';
+  const home = 'https://www.youtube.com/';
+  const go = u => { d.url = u; view.src = u; save(); };
+  const view = appPage(webUrl(d.url) || home, { onUrl: u => { d.url = u; nav.update(); save(); }, onOpen: go });
+  const nav = navButtons(() => view), i = el('input', { placeholder: 'Search YouTube or paste a link', 'aria-label': 'Search YouTube or paste a link', autocomplete: 'off', spellcheck: 'false' });
+  nav.update();
+  body.append(el('form', { class: 'urlrow', onsubmit: e => {
+    e.preventDefault(); const v = i.value.trim(); if (!v) return;
+    go(/^(youtube|yt)$/i.test(v) ? home : (!/\s/.test(v) && webUrl(v)) || home + 'results?search_query=' + encodeURIComponent(v)); i.value = ''; i.blur();
+  } }, ...nav.all, i, el('button', { text: 'Go' })), view);
+}
+function buildVideo(ctx) {
+  if (APP) return buildVideoApp(ctx);
+  const { body, extra, node, data: d } = ctx;
   const change = el('button', { text: 'Change', onclick: () => { d.url = ''; draw(); save(); body.querySelector('input').focus(); } });
   extra.append(change);
   function draw() {
@@ -685,7 +729,9 @@ function buildWeb({ body, extra, node, name, data: d }) {
   const newView = () => el('div', { class: 'webview', hidden: true });
   const views = d.tabs.map(newView);
   const url = () => webUrl(d.tabs[d.at]);
-  const win = el('button', { text: 'Open in window', onclick: () => openOver(url(), node) });
+  const titles = new WeakMap(); // view -> page title, in the app
+  const nav = navButtons(() => views[d.at].querySelector('webview'));
+  const win = el('button', { text: APP ? 'Open in browser' : 'Open in window', onclick: () => openOver(url(), node) });
   extra.append(el('button', { text: 'New tab', onclick: () => addTab() }), win);
   const strip = el('div', { class: 'strip', role: 'group', 'aria-label': 'Tabs' });
   const box = el('input', { placeholder: 'Search or type a site name', 'aria-label': 'Search or type a site name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
@@ -693,15 +739,15 @@ function buildWeb({ body, extra, node, name, data: d }) {
   body.append(strip, el('form', { class: 'urlrow', onsubmit: e => {
     e.preventDefault();
     const v = box.value.trim(); if (!v) return;
-    d.tabs[d.at] = resolve(v); views[d.at].replaceChildren(); show(); save(); box.blur();
-    if (!mediaSrc(url()) && isBlocked(url())) openOver(url(), node);
-  } }, box, el('button', { text: 'Go' })), ...views);
+    d.tabs[d.at] = resolve(v); titles.delete(views[d.at]); views[d.at].replaceChildren(); show(); save(); box.blur();
+    if (!APP && !mediaSrc(url()) && isBlocked(url())) openOver(url(), node);
+  } }, ...(APP ? nav.all : []), box, el('button', { text: 'Go' })), ...views);
 
   function addTab(value = '', at = d.tabs.length) {
     const v = newView();
     d.tabs.splice(at, 0, value); views.splice(at, 0, v); body.append(v);
     d.at = at; show(); save();
-    if (!value) box.focus();
+    if (!value) { box.value = ''; box.focus(); }
   }
   function closeTab(i) {
     const old = d.tabs[i];
@@ -714,21 +760,27 @@ function buildWeb({ body, extra, node, name, data: d }) {
     const src = url();
     strip.hidden = d.tabs.length < 2;
     strip.replaceChildren(...d.tabs.map((t, i) => {
-      const label = tabLabel(webUrl(t));
+      const label = titles.get(views[i]) || tabLabel(webUrl(t));
       return el('div', { class: 'tab' + (i === d.at ? ' on' : '') },
-        el('button', { class: 'pick', text: label, title: t || label, 'aria-pressed': String(i === d.at), onclick: () => { d.at = i; show(); save(); } }),
+        el('button', { class: 'pick', text: label, title: t || label, 'aria-pressed': String(i === d.at), onclick: () => { box.blur(); d.at = i; show(); save(); } }),
         el('button', { text: '✕', 'aria-label': 'Close tab ' + label, onclick: () => closeTab(i) }));
     }), el('button', { text: '+', 'aria-label': 'New tab', title: 'New tab', onclick: () => addTab() }));
     const on = strip.children[d.at];
     if (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = on.offsetLeft;
     views.forEach((v, i) => { v.hidden = i !== d.at; });
     win.hidden = !src;
-    box.value = src || '';
+    if (document.activeElement !== box) box.value = src || '';
+    nav.update();
     name.textContent = src ? new URL(src).hostname.replace(/^www\./, '') : 'Web page';
     if (!views[d.at].firstChild) fill(views[d.at], src); // load a tab the first time it is shown
   }
   function fill(view, src) {
     if (!src) return view.replaceChildren(el('div', { class: 'ask' }, el('p', { text: 'Type a name like google or kubernetes, a web address, or anything you want to search for.' })));
+    if (APP) return view.replaceChildren(appPage(src, {
+      onUrl: u => { const i = views.indexOf(view); if (i < 0) return; d.tabs[i] = u; show(); save(); },
+      onTitle: x => { titles.set(view, x); show(); },
+      onOpen: u => { const i = views.indexOf(view); if (i >= 0) addTab(u, i + 1); },
+    }));
     const host = new URL(src).hostname.replace(/^www\./, ''), media = mediaSrc(src);
     if (media) return view.replaceChildren(player(media));
     if (isBlocked(src)) return view.replaceChildren(el('div', { class: 'ask' },

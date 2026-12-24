@@ -1,0 +1,18 @@
+{
+  "name": "my-virtual-desk",
+  "productName": "My Virtual Desk",
+  "version": "1.0.0",
+  "description": "My Virtual Desk as a Mac app, with a real browser in every panel",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "copy": "node -e \"require('fs').copyFileSync('../index.html','index.html')\"",
+    "start": "npm run copy && electron .",
+    "build": "npm run copy && electron-packager . \"My Virtual Desk\" --platform=darwin --out=dist --overwrite --ignore=\"^/dist\" && npm run sign",
+    "sign": "codesign --force --deep --sign - \"dist/My Virtual Desk-darwin-$(node -p process.arch)/My Virtual Desk.app\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}
