@@ -67,6 +67,12 @@ body.busy{user-select:none}
 /* frames */
 .frame{flex:1;width:100%;min-height:0;border:0;background:#fff}
 .video .frame{background:#000}
+.strip{display:flex;gap:2px;padding:0 6px 6px;flex:none;overflow-x:auto;scrollbar-width:none;position:relative}
+.strip>button{color:var(--dim)}
+.tab{display:flex;flex:0 1 170px;min-width:84px;border-radius:6px;color:var(--dim)}
+.tab.on{background:var(--raise);color:var(--text)}
+.tab .pick{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left;padding-right:2px}
+.tab button:last-child{padding:5px 7px}
 .webview{flex:1;min-height:0;display:flex;flex-direction:column}
 .urlrow{display:flex;gap:5px;padding:0 6px 6px;flex:none}
 .urlrow input{flex:1}
@@ -165,7 +171,7 @@ const TIMER = { work: 25, short: 5, long: 15, every: 4, auto: true, sound: true,
 const TYPES = {
   timer: { name: 'Pomodoro', hint: 'Work and break timer', data: () => ({ ...TIMER }), build: buildTimer },
   video: { name: 'Video or music', hint: 'YouTube or Spotify', data: () => ({ url: '' }), build: buildVideo },
-  web:   { name: 'Web page', hint: 'Search or open a site', data: () => ({ url: '' }), build: buildWeb },
+  web:   { name: 'Web page', hint: 'Search or open sites, with tabs', data: () => ({ tabs: [''], at: 0 }), build: buildWeb },
   tasks: { name: 'Tasks', hint: 'Checklist', data: () => ({ items: [] }), build: buildTasks },
   notes: { name: 'Notes', hint: 'Plain text, saved as you type', data: () => ({ text: '' }), build: buildNotes },
   today: { name: 'Clock', hint: 'Time and date', data: () => ({}), build: buildClock },
@@ -209,6 +215,12 @@ function clean(raw) {
         if (d[k] === null ? (v === null || Number.isFinite(v)) : (typeof v === typeof d[k] && Array.isArray(v) === Array.isArray(d[k]))) d[k] = v;
       }
       if (p.type === 'tasks') d.items = d.items.filter(i => i && typeof i.text === 'string').map(i => ({ text: i.text, done: !!i.done }));
+      if (p.type === 'web') {
+        d.tabs = d.tabs.filter(t => typeof t === 'string');
+        if (p.data && typeof p.data.url === 'string') d.tabs = [p.data.url]; // saved before tabs existed
+        if (!d.tabs.length) d.tabs = [''];
+        d.at = clamp(Math.round(d.at) || 0, 0, d.tabs.length - 1);
+      }
       if (p.type === 'timer') {
         for (const k of ['work', 'short', 'long']) d[k] = clamp(d[k] || 1, 1, 600);
         d.every = clamp(Math.round(d.every) || 4, 1, 20);
@@ -659,26 +671,65 @@ function openOver(url, node) {
   const r = node.getBoundingClientRect(), top = screenY + (outerHeight - innerHeight);
   open(url, '_blank', `popup,noopener,left=${Math.round(screenX + r.left)},top=${Math.round(top + r.top)},width=${Math.round(r.width)},height=${Math.round(r.height)}`);
 }
+function tabLabel(url) {
+  if (!url) return 'New tab';
+  const u = new URL(url), host = u.hostname.replace(/^www\./, '');
+  if (host === 'google.com' && u.searchParams.get('q')) return u.searchParams.get('q');
+  let last = u.pathname.split('/').filter(Boolean).pop() || '';
+  try { last = decodeURIComponent(last); } catch {}
+  last = last.replace(/\.\w{2,5}$/, '').replace(/[-_+]+/g, ' ').trim();
+  return last.length > 2 && !/^(home|index|watch|webhp)$/i.test(last) ? last : host;
+}
 function buildWeb({ body, extra, node, name, data: d }) {
-  const win = el('button', { text: 'Open in window', onclick: () => openOver(webUrl(d.url), node) });
-  extra.append(win);
+  // One view per tab, in the same order as d.tabs. Hidden tabs stay loaded.
+  const newView = () => el('div', { class: 'webview', hidden: true });
+  const views = d.tabs.map(newView);
+  const url = () => webUrl(d.tabs[d.at]);
+  const win = el('button', { text: 'Open in window', onclick: () => openOver(url(), node) });
+  extra.append(el('button', { text: 'New tab', onclick: () => addTab() }), win);
+  const strip = el('div', { class: 'strip', role: 'group', 'aria-label': 'Tabs' });
   const box = el('input', { placeholder: 'Search or type a site name', 'aria-label': 'Search or type a site name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   box.onfocus = () => box.select();
-  const view = el('div', { class: 'webview' });
-  body.append(el('form', { class: 'urlrow', onsubmit: e => {
+  body.append(strip, el('form', { class: 'urlrow', onsubmit: e => {
     e.preventDefault();
     const v = box.value.trim(); if (!v) return;
-    d.url = resolve(v); draw(); save(); box.blur();
-    if (!mediaSrc(d.url) && isBlocked(d.url)) openOver(d.url, node);
-  } }, box, el('button', { text: 'Go' })), view);
-  function draw() {
-    const src = webUrl(d.url);
+    d.tabs[d.at] = resolve(v); views[d.at].replaceChildren(); show(); save(); box.blur();
+    if (!mediaSrc(url()) && isBlocked(url())) openOver(url(), node);
+  } }, box, el('button', { text: 'Go' })), ...views);
+
+  function addTab(value = '', at = d.tabs.length) {
+    const v = newView();
+    d.tabs.splice(at, 0, value); views.splice(at, 0, v); body.append(v);
+    d.at = at; show(); save();
+    if (!value) box.focus();
+  }
+  function closeTab(i) {
+    const old = d.tabs[i];
+    views.splice(i, 1)[0].remove(); d.tabs.splice(i, 1);
+    if (d.at > i || d.at === d.tabs.length) d.at--;
+    show(); save();
+    if (old) toast('Tab closed.', 'Undo', () => { if (node.isConnected) addTab(old, Math.min(i, d.tabs.length)); });
+  }
+  function show() {
+    const src = url();
+    strip.hidden = d.tabs.length < 2;
+    strip.replaceChildren(...d.tabs.map((t, i) => {
+      const label = tabLabel(webUrl(t));
+      return el('div', { class: 'tab' + (i === d.at ? ' on' : '') },
+        el('button', { class: 'pick', text: label, title: t || label, 'aria-pressed': String(i === d.at), onclick: () => { d.at = i; show(); save(); } }),
+        el('button', { text: '✕', 'aria-label': 'Close tab ' + label, onclick: () => closeTab(i) }));
+    }), el('button', { text: '+', 'aria-label': 'New tab', title: 'New tab', onclick: () => addTab() }));
+    const on = strip.children[d.at];
+    if (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = on.offsetLeft;
+    views.forEach((v, i) => { v.hidden = i !== d.at; });
     win.hidden = !src;
     box.value = src || '';
-    const host = src && new URL(src).hostname.replace(/^www\./, '');
-    name.textContent = host || 'Web page';
+    name.textContent = src ? new URL(src).hostname.replace(/^www\./, '') : 'Web page';
+    if (!views[d.at].firstChild) fill(views[d.at], src); // load a tab the first time it is shown
+  }
+  function fill(view, src) {
     if (!src) return view.replaceChildren(el('div', { class: 'ask' }, el('p', { text: 'Type a name like google or kubernetes, a web address, or anything you want to search for.' })));
-    const media = mediaSrc(src);
+    const host = new URL(src).hostname.replace(/^www\./, ''), media = mediaSrc(src);
     if (media) return view.replaceChildren(player(media));
     if (isBlocked(src)) return view.replaceChildren(el('div', { class: 'ask' },
       el('p', { class: 'err', text: host + ' does not allow being shown inside another site.' }),
@@ -688,7 +739,7 @@ function buildWeb({ body, extra, node, name, data: d }) {
     view.replaceChildren(el('iframe', { class: 'frame', src: frameUrl(src), title: host, referrerpolicy: 'strict-origin-when-cross-origin', allow: 'fullscreen; clipboard-write',
       sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads' }), tip);
   }
-  draw();
+  show();
 }
 
 /* ---------- Tasks, notes, clock ---------- */

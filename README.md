@@ -13,7 +13,7 @@ It is a single HTML file with no install, build step, account or server.
 | Panel | What it does |
 |---|---|
 | **Pomodoro** | Work and break timer with sound, notifications and a session count. **Float** keeps it on top of other windows in Chrome and Edge. |
-| **Web page** | Type a name (`k8s`), an address, or search words |
+| **Web page** | Type a name (`k8s`), an address, or search words. Select **New tab** to keep several pages in one panel. |
 | **Video or music** | Paste a YouTube or Spotify link, or type words to search YouTube |
 | **Tasks** | A simple checklist |
 | **Notes** | Plain text, saved as you type |
